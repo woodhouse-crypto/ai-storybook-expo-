@@ -309,13 +309,12 @@
       updateTable();
       return h('div', {className:'teacher-stack'},
         panel('學生進度',
-          actions(btn('核發個人登入代碼', () => issueCodes(), 'primary'), makeExport('students', '匯出學生進度 CSV')),
+          actions(makeExport('students', '匯出學生進度 CSV')),
           h('div', {className:'teacher-grid teacher-grid--four'}, filterInputs), list
         ),
-        panel('組別與加入代碼',
-          data.groups.length ? table(['組別', '加入代碼', '組員人數'], data.groups.map(entry => [
+        panel('組別',
+          data.groups.length ? table(['組別', '組員人數'], data.groups.map(entry => [
             entry.name,
-            entry.code ? h('div', {className:'teacher-inline'}, h('code', {}, entry.code), btn('複製', () => applyCopy(entry.code, '已複製組別代碼。', notify))) : '—',
             int(data.students.filter(student => student.groupId === entry.id).length)
           ])) : empty('尚未建立組別。')
         )
