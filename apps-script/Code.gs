@@ -56,9 +56,7 @@ function initializeDatabase_() {
     if (!properties.getProperty('SESSION_SIGNING_KEY')) {
       properties.setProperty('SESSION_SIGNING_KEY', randomSecret_());
     }
-    if (!properties.getProperty('TEACHER_CODE')) {
-      properties.setProperty('TEACHER_CODE', randomSecret_());
-    }
+
     spreadsheet.setSpreadsheetTimeZone(BOOKSHELF_DEFAULTS_.timezone);
     Object.entries(BOOKSHELF_SHEETS_).forEach(([name, columns]) => {
       const sheet = spreadsheet.getSheetByName(name) || spreadsheet.insertSheet(name);
@@ -73,7 +71,7 @@ function initializeDatabase_() {
       appendRows_('Settings', [{ key: 'activity', value: JSON.stringify(BOOKSHELF_DEFAULTS_) }]);
     }
     if (typeof pdfInitialize_ === 'function') pdfInitialize_(properties.getProperty('DRIVE_PARENT_ID'));
-    return { message: '初始化完成。教師登入代碼可在指令碼屬性 TEACHER_CODE 查看。' };
+    return { message: '初始化完成。請在指令碼屬性設定 ADMIN_EMAIL。' };
   });
 }
 
@@ -87,7 +85,7 @@ function rpc(action, payload, token) {
       'register', 'issueCodes', 'saveWork', 'setWorkStatus', 'saveReview', 'saveTeacherScore',
       'setSettings', 'publishAwards', 'refreshSummary',
     ];
-    const run = () => handleAction_(action, input, authenticate_(action === 'login' || action === 'register' ? null : token));
+    const run = () => handleAction_(action, input, authenticate_());
     const data = writes.includes(action) ? locked_(run) : run();
     return { ok: true, data };
   } catch (error) {
@@ -105,16 +103,14 @@ function handleAction_(action, input, actor) {
     case 'me':
       requireActor_(actor, 'student', 'teacher');
       return exhibition_(actor);
-    case 'login': return login_(input);
-    case 'register': return register_(input);
+    case 'login': return exhibition_(actor);
+    case 'register': return register_(input, actor);
     case 'roster': return roster_(actor);
     case 'saveWork': return saveWork_(input, actor);
     case 'getReview': return getReview_(input, actor);
     case 'saveReview': return saveReview_(input, actor);
     case 'admin': return teacherData_(actor);
-    case 'issueCodes':
-      requireActor_(actor, 'teacher');
-      return issueCodes_(input);
+    case 'issueCodes': fail_('FORBIDDEN', '登入代碼功能已停用。');
     case 'setWorkStatus':
       requireActor_(actor, 'teacher');
       return setWorkStatus_(input);
@@ -324,170 +320,46 @@ function equalSecrets_(left, right) {
   return difference === 0;
 }
 
-function studentCode_(code) {
-  return typeof code === 'string' ? code.normalize('NFKC').toUpperCase().replace(/[\s-]/g, '').slice(0, 128) : '';
+function authenticate_() {
+  const email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (!/^[^@\s]+@g\.ntsh\.ntpc\.edu\.tw$/.test(email)) fail_('AUTH', '請使用新北高中 Google 校務帳號登入。');
+  const admin = String(PropertiesService.getScriptProperties().getProperty('ADMIN_EMAIL') || '').trim().toLowerCase();
+  if (!/^[^@\s]+@g\.ntsh\.ntpc\.edu\.tw$/.test(admin)) fail_('SETUP', '尚未設定教師管理員帳號。');
+  if (email === admin) return {role:'teacher',id:'teacher',groupId:''};
+  const hash = signature_('google:' + email);
+  const student = tables_('Students').Students.find(p => equalSecrets_(p.authHash, hash));
+  return student ? {...student,role:'student'} : {role:'guest',id:'',groupId:'',authHash:hash};
 }
-
-function sessionMarker_(actor) {
-  const secret = actor.role === 'teacher' ?
-    PropertiesService.getScriptProperties().getProperty('TEACHER_CODE') : actor.authHash;
-  return signature_('session:' + (secret || '')).slice(0, 24);
-}
-
-function newSession_(actor) {
-  const ttl = actor.role === 'teacher' ? 12 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
-  const claims = JSON.stringify([actor.role, actor.id, Date.now() + ttl, sessionMarker_(actor)]);
-  const encoded = Utilities.base64EncodeWebSafe(claims, Utilities.Charset.UTF_8).replace(/=+$/, '');
-  return { token: encoded + '.' + signature_('token:' + encoded), user: userView_(actor) };
-}
-
-function authenticate_(token) {
-  if (!token) return { role: 'guest', id: '', groupId: '' };
-  if (typeof token !== 'string' || token.length > 512 || !/^[\w-]+\.[\w-]+$/.test(token)) {
-    fail_('AUTH', '登入狀態已失效，請重新登入。');
-  }
-  const [encoded, provided] = token.split('.');
-  if (!equalSecrets_(provided, signature_('token:' + encoded))) {
-    fail_('AUTH', '登入狀態已失效，請重新登入。');
-  }
-  const padded = encoded + '='.repeat((4 - encoded.length % 4) % 4);
-  const [role, id, expires, marker] = JSON.parse(
-    Utilities.newBlob(Utilities.base64DecodeWebSafe(padded)).getDataAsString('UTF-8')
-  );
-  let actor;
-  if (role === 'teacher' && id === 'teacher') actor = { role, id, groupId: '' };
-  if (role === 'student') {
-    const student = tables_('Students').Students.find(person => person.id === id);
-    if (student) actor = { ...student, role };
-  }
-  if (!actor || expires <= Date.now() || !equalSecrets_(marker, sessionMarker_(actor))) {
-    fail_('AUTH', '登入狀態已失效，請重新登入。');
-  }
-  return actor;
-}
-
 function requireActor_(actor, ...roles) {
   if (!actor || !roles.includes(actor.role)) fail_('FORBIDDEN', '您沒有存取此功能的權限。');
   return actor;
 }
-
 function userView_(actor) {
   if (actor.role === 'guest') return null;
-  if (actor.role === 'teacher') return { id: actor.id, role: actor.role };
-  return { ...personView_(actor), role: actor.role };
+  if (actor.role === 'teacher') return {id:actor.id,role:actor.role};
+  return {...personView_(actor),role:actor.role};
 }
-
-function login_(input) {
-  if (input.kind === 'teacher') {
-    const expected = PropertiesService.getScriptProperties().getProperty('TEACHER_CODE');
-    if (expected && expected.length >= 24 && typeof input.code === 'string' && input.code.length <= 256 &&
-        equalSecrets_(input.code.trim(), expected)) {
-      return newSession_({ role: 'teacher', id: 'teacher' });
-    }
-  } else if (input.kind === 'student') {
-    const code = studentCode_(input.code);
-    const hash = signature_('student:' + code);
-    const student = tables_('Students').Students.find(person => equalSecrets_(person.authHash, hash));
-    if (student) return newSession_({ ...student, role: 'student' });
+function register_(input, actor) {
+  requireActor_(actor,'guest');
+  if (settings_().phase !== 1) fail_('PHASE','目前尚未開放作品登錄。');
+  const {Students,Groups} = tables_('Students','Groups');
+  const {className,seat} = studentSeat_(input);
+  const name = plain_(input.name,'姓名',64);
+  const groupName = plain_(input.groupName,'組別名稱',48);
+  if (Students.some(p => sameSeat_(p,className,seat))) fail_('DUPLICATE','此班級座號已有身分，請教師確認並移轉既有資料。');
+  let group = Groups.find(g => g.status === 'active' && identity_(g.className) === identity_(className) && identity_(g.name) === identity_(groupName));
+  if (!group) {
+    group = {id:Utilities.getUuid(),name:groupName,className,code:'',status:'active',createdAt:now_()};
+    appendRows_('Groups',[group]);
   }
-  fail_('LOGIN', '登入代碼不正確，或尚未使用此代碼完成身分登錄。');
-}
-
-function issueCodes_(input) {
-  let requested;
-  if (Array.isArray(input.seats) && input.seats.length) {
-    requested = input.seats.map(studentSeat_);
-    const uniqueSeats = new Set(requested.map(person =>
-      JSON.stringify([identity_(person.className), seatKey_(person.seat)])));
-    if (uniqueSeats.size !== requested.length) fail_('FIELD', '同一班級的座號不可重複。');
-  } else {
-    const count = Number(input.count);
-    if (!Number.isInteger(count) || count < 1 || count > 150) fail_('FIELD', '每次可核發 1 至 150 組個人代碼。');
-    requested = Array.from({ length: count }, () => ({ className: '', seat: '' }));
-  }
-  if (requested.length > 150) fail_('FIELD', '每次可核發 1 至 150 組個人代碼。');
-  const { Students, Codes } = tables_('Students', 'Codes');
-  const existingHashes = new Set(Codes.map(code => code.hash));
-  const replacements = [];
-  const records = [];
-  const result = requested.map(person => {
-    const student = person.className && Students.find(existing => sameSeat_(existing, person.className, person.seat));
-    if (student && input.rotate !== true) fail_('FIELD', person.className + ' ' + person.seat + ' 已有學生身分。');
-    let code;
-    let hash;
-    do {
-      code = randomSecret_().slice(0, 20).toUpperCase().match(/.{5}/g).join('-');
-      hash = signature_('student:' + studentCode_(code));
-    } while (existingHashes.has(hash));
-    existingHashes.add(hash);
-    records.push({ id: Utilities.getUuid(), hash, ...person, status: 'active', createdAt: now_() });
-    if (student) replacements.push({ ...student, authHash: hash, retiredHash: student.authHash });
-    return { code, ...person };
-  });
-  const rotatedHashes = new Set(replacements.map(student => student.retiredHash));
-  const seatsReissued = requested.filter(person => person.className);
-  const retired = Codes.map(code => code.status === 'active' &&
-    (rotatedHashes.has(code.hash) || (code.className && seatsReissued.some(person => sameSeat_(code, person.className, person.seat)))) ?
-    { ...code, status: 'retired' } : code);
-  if (retired.some((code, index) => code !== Codes[index])) {
-    replaceRows_('Codes', [...retired, ...records]);
-  } else appendRows_('Codes', records);
-  replacements.forEach(student => writeRow_('Students', student));
-  return { codes: result };
-}
-
-function register_(input) {
-  const code = studentCode_(input.code);
-  if (!/^[A-F0-9]{20}$/.test(code)) fail_('LOGIN', '請輸入老師核發的個人登入代碼。');
-  const hash = signature_('student:' + code);
-  const { Students, Groups, Codes } = tables_('Students', 'Groups', 'Codes');
-  const { className, seat } = studentSeat_(input);
-  const name = plain_(input.name, '姓名', 64);
-  const registered = Students.find(student => equalSecrets_(student.authHash, hash));
-  if (registered) {
-    if (sameSeat_(registered, className, seat) && identity_(registered.name) === identity_(name)) {
-      const group = Groups.find(item => item.id === registered.groupId);
-      return { ...newSession_({ ...registered, role: 'student' }), group: group ? groupView_(group) : null };
-    }
-    fail_('LOGIN', '這組個人代碼已完成登錄，請使用登入功能。');
-  }
-  if (settings_().phase !== 1) fail_('PHASE', '目前尚未開放作品登錄。');
-  const issued = Codes.find(candidate => candidate.status === 'active' && equalSecrets_(candidate.hash, hash));
-  if (!issued || (issued.className && !sameSeat_(issued, className, seat))) {
-    fail_('LOGIN', '個人代碼無效或與班級座號不符，請向老師確認。');
-  }
-  if (Students.some(student => sameSeat_(student, className, seat))) {
-    fail_('DUPLICATE', '此班級座號已建立身分，請使用原本的個人登入代碼或請老師協助。');
-  }
-  let group;
-  if (input.groupCode) {
-    const groupCode = identity_(input.groupCode).replace(/[\s-]/g, '');
-    group = Groups.find(item => item.code === groupCode && item.status === 'active');
-    if (!group) fail_('FIELD', '找不到這個組別代碼，請向組員確認。');
-  } else {
-    const groupName = plain_(input.groupName, '組別名稱', 48);
-    group = Groups.find(item => item.status === 'active' &&
-      identity_(item.className) === identity_(className) && identity_(item.name) === identity_(groupName));
-    if (group && Students.some(student => student.groupId === group.id)) {
-      fail_('DUPLICATE', '班上已有這個組別，請向組員取得組別代碼後加入。');
-    }
-    if (!group) {
-      let groupCode;
-      do {
-        groupCode = randomSecret_().slice(0, 10).toUpperCase();
-      } while (Groups.some(item => item.code === groupCode));
-      group = { id: Utilities.getUuid(), name: groupName, className, code: groupCode, status: 'active', createdAt: now_() };
-      appendRows_('Groups', [group]);
-    }
-  }
-  const student = { id: Utilities.getUuid(), className, seat, name, groupId: group.id, authHash: hash, createdAt: now_() };
-  appendRows_('Students', [student]);
-  return { ...newSession_({ ...student, role: 'student' }), group: groupView_(group) };
+  const student = {id:Utilities.getUuid(),className,seat,name,groupId:group.id,authHash:actor.authHash,createdAt:now_()};
+  appendRows_('Students',[student]);
+  return {user:userView_({...student,role:'student'}),group:groupView_(group)};
 }
 
 function groupView_(group) {
-  const { id, name, className, code, status } = group;
-  return { id, name, className, code, status };
+  const { id, name, className, status } = group;
+  return { id, name, className, status };
 }
 
 function personView_(student) {
