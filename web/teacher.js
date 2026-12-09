@@ -188,7 +188,7 @@
     root.replaceChildren(shell);
 
     function render() {
-      if (!root.contains(shell)) return;
+      if (!shell.isConnected) return;
       navigation.replaceChildren(...tabs.map(([key, label]) => h('button', {
         type:'button', className:'teacher-tab', 'aria-current':key === selectedTab ? 'page' : undefined,
         on:{click:() => { selectedTab = key; render(); }}
@@ -203,7 +203,9 @@
       section.setAttribute('aria-busy', 'true');
       setError(error);
       try {
-        data = await api('admin');
+        const snapshot = await api('admin');
+        if (!shell.isConnected) return;
+        data = snapshot;
         onSettings(data.settings);
         render();
       } catch (failure) {
@@ -212,7 +214,7 @@
       } finally {
         loading = false;
         section.removeAttribute('aria-busy');
-        if (reloadRequested && root.contains(shell)) {
+        if (reloadRequested && shell.isConnected) {
           reloadRequested = false;
           void refresh();
         }
