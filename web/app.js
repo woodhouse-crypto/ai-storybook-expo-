@@ -28,7 +28,7 @@
     } catch { /* Preserve in-memory state when browser storage is blocked. */ }
   }
   const state = {
-    route: 'home', token: stored('session'), settings: {...DEFAULT}, user: null,
+    route: 'home', token: null, settings: {...DEFAULT}, user: null,
     works: [], awards: [], progress: null, error: '', ready: false,
     filter: 'all', loginTarget: 'gallery', readFrom: 'gallery', work: null, edit: null,
     navigation: 0
@@ -92,14 +92,6 @@
     document.title = state.settings.title;
   }
   async function refresh() {
-    if (state.token) {
-      try { consume(await api('me')); return; }
-      catch (error) {
-        if (!['AUTH','UNAUTHORIZED','SESSION_EXPIRED'].includes(error.code)) throw error;
-        state.token = null;
-        store('session',undefined);
-      }
-    }
     consume(await api('bootstrap'));
   }
   function chrome() {
@@ -114,10 +106,7 @@
     const controls = el('div',{class:'header-actions'});
     if (state.user) {
       if (state.user.role === 'teacher') controls.append(link('管理後臺','teacher','btn secondary small'));
-      controls.append(button('登出',async () => {
-        state.token = null; state.user = null; state.progress = null; state.works = []; state.work = null;
-        store('session',undefined); go('home'); await loadHome();
-      },'secondary small'));
+      controls.append(el('span',{class:'muted'},'校務帳號已登入'));
     } else {
       controls.append(link([icon('person','♙'),'學生登入'],'login','btn secondary small'));
     }
@@ -158,7 +147,7 @@
       ['teacher','教師管理後臺','管理作品、進度與成果統計','⚙']
     ];
     const area = el('div',{class:'wrap'},hero,
-      window.EXPO_PREVIEW && statusBox('操作預覽使用模擬作品與暫存資料。學生試用代碼可在登入頁查看。'),
+      window.EXPO_PREVIEW && statusBox('操作預覽使用模擬作品與暫存資料。'),
       state.error && el('div',{class:'actions'},statusBox(state.error,'error'),button('重新連線',loadHome,'secondary')),
       el('section',{class:'home-section'},
         el('div',{class:'section-head'},el('h2',{},'展覽導覽')),
@@ -182,45 +171,22 @@
   }
   function inputLabel(label,input) { return el('label',{class:'field'},el('span',{},label),input); }
   function setAlert(container, message, type) { container.replaceChildren(message ? statusBox(message,type) : ''); }
-  function loginView(kind = 'student', register = false) {
-    const teacher = kind === 'teacher';
-    const area = shell(teacher ? '教師管理後臺' : register ? '建立學生身分' : '學生登入',
-      teacher ? '請輸入教師管理代碼。' : register ? '使用老師核發的個人代碼建立身分。' : '使用老師核發的個人代碼，跨裝置恢復評量進度。',true);
-    const code = el('input',{type:'password',name:'code',required:true,maxlength:180,autocomplete:'off',placeholder:teacher ? '教師管理代碼' : '個人登入代碼'});
-    const cls = el('input',{required:true,maxlength:40,autocomplete:'off'});
-    const seat = el('input',{required:true,maxlength:12,autocomplete:'off',inputmode:'numeric'});
-    const name = el('input',{required:true,maxlength:50,autocomplete:'name'});
-    const groupInput = el('input',{required:true,maxlength:60,autocomplete:'off'});
-    const groupMode = el('select',{},el('option',{value:'join'},'加入既有小組'),el('option',{value:'new'},'建立新小組'));
-    const groupLabel = el('span',{},'小組加入代碼');
-    groupMode.addEventListener('change',() => {groupInput.value = ''; groupLabel.textContent = groupMode.value === 'new' ? '新小組名稱' : '小組加入代碼';});
+  function loginView(kind = 'student') {
+    const area = shell(kind === 'teacher' ? '教師管理後臺' : '建立學生身分','請使用新北高中 Google 校務帳號。',true);
+    if (state.error) {area.append(statusBox(state.error,'error'),button('重新連線',loadHome));return;}
+    if (kind === 'teacher') {area.append(statusBox('僅指定教師帳號可管理。'));return;}
+    const cls = el('input',{required:true,maxlength:32});
+    const seat = el('input',{required:true,maxlength:16,inputmode:'numeric'});
+    const name = el('input',{required:true,maxlength:64});
+    const group = el('input',{required:true,maxlength:48,placeholder:'請與組員使用相同組別名稱'});
     const status = el('div');
-    const send = el('button',{type:'submit',class:'btn'},register ? '建立並登入' : '登入');
-    const form = el('form',{class:'panel'},
-      window.EXPO_PREVIEW && !teacher && !register && statusBox('學生試用代碼 '+window.EXPO_PREVIEW.studentCode),
-      inputLabel(teacher ? '教師管理代碼' : '個人登入代碼',code),
-      register && [el('div',{class:'form-grid'},inputLabel('班級',cls),inputLabel('座號',seat)),
-        inputLabel('姓名',name),inputLabel('小組方式',groupMode),el('label',{class:'field'},groupLabel,groupInput)],
-      status,el('div',{class:'actions'},send,
-        !teacher && !register && state.settings.phase === 1 && link('首次使用，建立身分','register-student','btn secondary'),
-        !teacher && register && link('已有身分，返回登入','login','btn secondary')));
-    form.addEventListener('submit',async event => {
-      event.preventDefault();
-      send.disabled = true;
-      setAlert(status,'驗證中…');
-      try {
-        const details = register ? {className:cls.value,seat:seat.value,name:name.value,
-          [groupMode.value === 'new' ? 'groupName' : 'groupCode']:groupInput.value} : {kind};
-        const result = await api(register ? 'register' : 'login',{code:code.value,...details});
-        state.token = result.token;
-        store('session',result.token);
-        state.user = result.user;
-        await refresh();
-        const target = teacher ? 'teacher' : state.loginTarget;
-        state.loginTarget = 'gallery';
-        go(target);
-      } catch (error) { setAlert(status,error.message,'error'); }
-      finally { send.disabled = false; }
+    const send = el('button',{type:'submit',class:'btn'},'建立學生身分');
+    const form = el('form',{class:'panel'},inputLabel('班級',cls),inputLabel('座號',seat),inputLabel('姓名',name),inputLabel('組別名稱',group),status,send);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();send.disabled=true;
+      try {await api('register',{className:cls.value,seat:seat.value,name:name.value,groupName:group.value});await refresh();go(state.loginTarget);}
+      catch(error){setAlert(status,error.message,'error');}
+      finally{send.disabled=false;}
     });
     area.append(form);
   }
@@ -228,7 +194,7 @@
     if (state.user?.role === 'student') return true;
     state.loginTarget = route;
     if (state.user?.role === 'teacher') {
-      shell('學生功能','目前使用教師身分。請登出後以學生代碼登入。',true);
+      shell('學生功能','目前使用教師身分。請以另一個瀏覽器登入學生校務帳號。',true);
     } else loginView();
     return false;
   }
@@ -438,7 +404,7 @@
     wait.remove();
     area.append(el('section',{class:'panel'},
       el('h2',{},roster.group.name),
-      el('p',{class:'muted'},'小組加入代碼 ',el('strong',{},roster.group.code),'。組員使用自己的個人代碼建立身分後，再加入本組。'),
+      el('p',{class:'muted'},'組員首次登錄時請填寫相同班級及組別名稱。'),
       roster.works.length && el('ul',{class:'list'},roster.works.map(item =>
         el('li',{},el('span',{},item.code,'・',item.title),button('編輯',() => {state.edit = item; workEntry();},'secondary small'))))));
     const edit = state.edit;
@@ -507,7 +473,7 @@
   }
   function teacher() {
     if (state.user?.role !== 'teacher') {
-      if (state.user) shell('教師管理後臺','請先登出學生身分，再使用教師代碼登入。',true);
+      if (state.user) shell('教師管理後臺','僅指定教師校務帳號可使用管理後臺。',true);
       else loginView('teacher');
       return;
     }
