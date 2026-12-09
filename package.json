@@ -5,8 +5,10 @@
   "engines": {"node": ">=22"},
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:mobile": "npm run build && node scripts/mobile-install.mjs",
     "preview": "node scripts/preview.mjs",
     "test": "node tests/backend.test.cjs",
+    "test:mobile-build": "npm run build:mobile && node tests/mobile-install.test.cjs",
     "test:browser": "node tests/browser.test.cjs && node tests/teacher-ui.test.cjs"
   }
 }

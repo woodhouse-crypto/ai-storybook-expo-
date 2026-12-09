@@ -40,6 +40,12 @@
 
 5. 系統透過 Drive REST API 傳輸分段 PDF。使用 Apps Script 預設 Google Cloud 專案時，確認編輯器的「服務」有 Drive API。使用標準 Google Cloud 專案時，另外在 Google Cloud Console 啟用 Drive API。首次安裝 Google 授權由專案擁有者完成。 [clasp 安裝說明](https://github.com/google/clasp#readme) · [進階 Google 服務](https://developers.google.com/apps-script/guides/services/advanced#enable_advanced_services) · [Google Cloud API 啟用說明](https://cloud.google.com/service-usage/docs/enable-disable)
 
+### iPhone 單檔安裝
+
+當 iPhone 已開啟 Apps Script 編輯器，但沒有可授權的終端機或共用瀏覽器，可用 `npm run build:mobile` 產生 `dist/mobile/Code.gs`。`npm run preview` 的 `/install/` 頁面可一鍵複製。確認目標是本次活動的空白專案，在預設「程式碼.gs」內全選、貼上、儲存。此版內含同一套前後端，適用於單一來源檔案的專案。
+
+在編輯器的「服務」旁點「＋」新增 Drive API v3。將專案時區設為 Asia/Taipei。接著依下方步驟初始化和部署。單檔封裝與剪貼簿可用性的本機測試無法取代實體 iPhone 與 Google 環境驗證。
+
 ## 階段三　初始化資料與取用教師代碼
 
 1. 如需指定 Drive 母資料夾，先在 Apps Script「專案設定 → 指令碼屬性」新增 `DRIVE_PARENT_ID`，值為僅部署教師有存取權的資料夾 ID。保留資料夾「一般存取權」為「限制」並移除其他檢視者或編輯者。

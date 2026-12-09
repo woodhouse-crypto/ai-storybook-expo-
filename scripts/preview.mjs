@@ -13,6 +13,7 @@ scenario.submitWorks();
 scenario.call('setSettings',{phase:2},scenario.teacher);
 const code = scenario.classroom[0].members[0].code;
 const web = fileURLToPath(new URL('../web/',import.meta.url));
+const install = new URL('../dist/mobile/',import.meta.url);
 let vendor;
 try { vendor = pdfAssetRoot(); } catch { /* Use the pinned CDN if PDF.js is not installed. */ }
 const mime = {
@@ -40,6 +41,13 @@ const allowed = new Set(['bootstrap','login','me','getReview','saveReview','pdfR
 const server = http.createServer(async (request,response) => {
   const url = new URL(request.url,'http://localhost');
   try {
+    const installFile = {'/install':'index.html','/install/':'index.html','/install/Code.gs':'Code.gs'}[url.pathname];
+    if (request.method === 'GET' && installFile) {
+      const bytes = await readFile(new URL(installFile,install));
+      response.writeHead(200,{'content-type':installFile === 'Code.gs' ? 'text/plain; charset=utf-8' : mime['.html'],
+        'cache-control':'no-store'}).end(bytes);
+      return;
+    }
     if (request.method === 'GET' && url.pathname === '/__preview_config.js') {
       response.writeHead(200,{'content-type':mime['.js'],'cache-control':'no-store'}).end(config);
       return;

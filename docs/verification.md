@@ -11,8 +11,8 @@ npm run build
 ```
 
 - `npm test` 的 8 項後端情境驗證通過。使用三組、六件作品，測了匿名清單、創作者歸屬、評量更新、後端權限、分段讀取、接近 20 MB 的上傳中斷續傳、教師統計、成績權重、獎項公布、更換 PDF、匿名 CSV 及逾期上傳清理。
-- `npm run test:browser` 的 1 項端對端情境驗證通過。實際無頭 Chromium 以 390 × 844、768 × 1024、1440 × 900 三種視窗在三個獨立瀏覽器工作階段送件，核對第一頁縮圖、橫直式翻頁、同時閱讀、切換評量後保留草稿及頁碼、斷線重試、重新整理後的進度與教師後臺。瀏覽器測試使用類比的 Apps Script、Sheets 及 Drive，PDF.js 使用本機同版套件。
-- `node tests/teacher-ui.test.cjs` 的 1 項教師介面驗證通過。使用 Chromium 模擬 iPhone 13 的觸控及視窗，測試學生搜尋、個人代碼核發、Drive 狀態、作品編輯、活動階段、教師評分和 CSV。
+- `npm run test:browser` 的 2 項端對端情境驗證通過。學生情境使用實際無頭 Chromium 以 390 × 844、768 × 1024、1440 × 900 三種視窗在三個獨立瀏覽器工作階段送件，核對第一頁縮圖、橫直式翻頁、同時閱讀、切換評量後保留草稿及頁碼、斷線重試、重新整理後的進度與教師後臺。瀏覽器測試使用類比的 Apps Script、Sheets 及 Drive，PDF.js 使用本機同版套件。
+- 教師情境使用 Chromium 模擬 iPhone 13 的觸控及視窗，測試學生搜尋、依連續座號核發個人代碼、Drive 狀態、作品編輯、PDF 換版與封面、活動階段、教師評分、獎項並列選擇及 CSV。
 - `npm run build` 已產生 Apps Script Web App 與 Pages 入口兩組建置成果。真實 `/exec`、Google 服務與實體 iPhone／iPad 的驗收仍待部署。
 
 如需執行瀏覽器測試，在專案目錄安裝測試用依賴及 Chromium。
@@ -21,7 +21,6 @@ npm run build
 npm install --no-save --package-lock=false playwright pdfjs-dist@5.6.205
 npx playwright install chromium
 npm run test:browser
-node tests/teacher-ui.test.cjs
 ```
 
 已有 Chromium 可設定 `EXPO_CHROMIUM` 指向瀏覽器執行檔。
