@@ -1,0 +1,28 @@
+.book-pdf {width:min(1220px,calc(100% - 36px));margin:26px auto 34px}
+.book-pdf__heading {display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;margin-bottom:14px}
+.book-pdf__identity {min-width:0;display:flex;align-items:center;gap:10px}
+.book-pdf__identity h1 {font:800 clamp(1.2rem,3vw,2rem)/1.35 var(--serif);overflow-wrap:anywhere}
+.book-pdf__toolbar {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:9px;padding:10px;border:1px solid #d9ddcb;border-radius:12px 12px 0 0;background:var(--paper)}
+.book-pdf__tools,.book-pdf__pagination,.book-pdf__recovery {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.book-pdf__toolbar .btn {padding-inline:11px}
+.book-pdf__toolbar input[type=number] {width:70px;padding-inline:8px;text-align:center}
+.book-pdf__pages,.book-pdf__zoom {color:var(--muted);white-space:nowrap;font-size:.85rem}
+.book-pdf__zoom {min-width:46px;text-align:center}
+.book-pdf__viewport {position:relative;min-height:170px;max-height:min(75dvh,1100px);overflow:auto;background:#e1e4d6;border:1px solid #d9ddcb;border-top:0;border-radius:0 0 12px 12px}
+.book-pdf__spread {min-width:100%;width:max-content;display:flex;justify-content:center;align-items:flex-start;gap:10px;padding:14px}
+.book-pdf__page {display:block;background:#fff;box-shadow:0 4px 16px #2a3c3260}
+.book-pdf__status {margin:9px 0;color:var(--muted);font-size:.88rem}
+.book-pdf__recovery {margin-top:6px}
+.book-pdf:fullscreen {width:100%;margin:0;padding:14px;background:var(--cream);overflow:auto}
+.book-pdf:fullscreen .book-pdf__viewport {max-height:calc(100dvh - 180px)}
+@media(max-width:759px) {
+  .book-pdf {width:calc(100% - 24px);margin-top:16px}
+  .book-pdf__heading {grid-template-columns:1fr auto;gap:8px}
+  .book-pdf__heading>.btn:first-child {grid-column:1 / -1;justify-self:start}
+  .book-pdf__identity {align-items:flex-start}
+  .book-pdf__tools {gap:5px}
+  .book-pdf__toolbar .btn {padding-inline:8px;font-size:.86rem}
+  .book-pdf__toolbar input[type=number] {width:53px}
+  .book-pdf__toolbar .book-pdf__tools:nth-child(2) button:nth-last-child(2) {display:none}
+  .book-pdf__viewport {max-height:69dvh}
+}

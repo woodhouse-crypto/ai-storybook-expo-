@@ -1,0 +1,12 @@
+{
+  "name": "ai-storybook-expo",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/preview.mjs",
+    "test": "node tests/backend.test.cjs",
+    "test:browser": "node tests/browser.test.cjs && node tests/teacher-ui.test.cjs"
+  }
+}

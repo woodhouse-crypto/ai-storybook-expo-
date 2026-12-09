@@ -1,0 +1,9 @@
+.clasp.json
+.clasprc.json
+.env
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.log
